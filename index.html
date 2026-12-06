@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<!-- Town3D Christmas card: the envelope. Open this page, click the envelope, the card plays.
+     Needs beside it: card.mp4 and poster.jpg (both written by card_final.py) and GreatVibes.woff2.
+     Nothing is loaded from the internet. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>A Christmas card</title>
+<style>
+  @font-face { font-family: "Great Vibes"; src: url("GreatVibes.woff2") format("woff2"); font-display: swap; }
+  :root {
+    --night-top: #0b1a44; --night-mid: #1d2f6e; --night-low: #3a3f86; --dusk: #7a5a8c;
+    --paper: #f6ecd6; --paper-shade: #e6d7b8; --paper-deep: #d3c09a; --wax: #b4212b; --wax-dark: #7d1019; --gold: #ffd98a;
+    --w: min(84vw, 62vh * 1.45, 560px);            /* the envelope's width; everything about it is sized from this */
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    overflow: hidden; color: var(--paper); font-family: Georgia, "Times New Roman", serif;
+    background: radial-gradient(120% 80% at 50% 110%, var(--dusk) 0%, var(--night-low) 28%, var(--night-mid) 58%, var(--night-top) 100%) fixed;
+  }
+  canvas#snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .ground { position: fixed; left: -10%; right: -10%; bottom: -15vh; height: 24vh; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+            background: linear-gradient(#eef3ff, #c9d6f4); box-shadow: 0 -30px 80px rgba(190, 210, 255, .18); opacity: .92; }
+  .stage { position: fixed; inset: 0 0 6vh 0; display: grid; place-items: center; perspective: 1400px; }
+
+  /* ---- the envelope ---- */
+  .envelope { position: relative; width: var(--w); height: calc(var(--w) * .66); border: 0; padding: 0; background: none; cursor: pointer;
+              transform-style: preserve-3d; animation: float 5.5s ease-in-out infinite; -webkit-tap-highlight-color: transparent;
+              filter: drop-shadow(0 calc(var(--w) * .05) calc(var(--w) * .06) rgba(4, 8, 30, .55)); transition: transform .9s cubic-bezier(.3, .7, .2, 1), opacity .7s; }
+  .envelope:focus-visible { outline: 3px solid var(--gold); outline-offset: 14px; border-radius: 6px; }
+  @keyframes float { 0%, 100% { translate: 0 0; rotate: -1.2deg; } 50% { translate: 0 calc(var(--w) * -.022); rotate: .8deg; } }
+  .envelope > * { position: absolute; }
+  .back   { inset: 0; border-radius: calc(var(--w) * .014); background: linear-gradient(var(--paper-shade), var(--paper-deep)); }
+  .letter { z-index: 2; left: 5%; right: 5%; top: 6%; height: 88%; border-radius: calc(var(--w) * .01); overflow: hidden; background: var(--paper);
+            box-shadow: 0 2px 10px rgba(60, 40, 10, .35); transition: transform 1s cubic-bezier(.3, .8, .25, 1) .55s; }
+  .letter img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pocket { inset: 0; width: 100%; height: 100%; z-index: 3; }
+  .flap   { left: 0; top: 0; width: 100%; height: 58%; transform-origin: 50% 0; transition: transform .7s cubic-bezier(.5, 0, .3, 1) .25s; z-index: 4; }
+  .flap svg, .pocket { display: block; overflow: visible; }
+  .seal   { left: 50%; top: 56%; width: 19%; aspect-ratio: 1; translate: -50% -50%; z-index: 5; transition: transform .45s cubic-bezier(.4, 1.6, .5, 1), opacity .35s .1s;
+            filter: drop-shadow(0 3px 4px rgba(60, 0, 0, .45)); }
+  .envelope:hover .seal { transform: scale(1.08); }
+  .hint { position: fixed; left: 0; right: 0; top: calc(47% + var(--w) * .33 + 7vh); text-align: center; font-family: "Great Vibes", "Segoe Script", cursive;
+          font-size: clamp(34px, 6.5vh, 60px); line-height: 1; color: #fff6e0; text-shadow: 0 0 18px rgba(255, 217, 138, .5), 0 2px 8px rgba(6, 14, 48, .9);
+          animation: breathe 2.8s ease-in-out infinite; transition: opacity .5s; pointer-events: none; }
+  @keyframes breathe { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+
+  /* opening */
+  .open .envelope { animation: none; cursor: default; }
+  .open .seal   { transform: scale(1.7) rotate(-12deg); opacity: 0; }
+  .open .flap   { transform: rotateX(180deg); z-index: 1; transition: transform .7s cubic-bezier(.5, 0, .3, 1) .25s, z-index 0s .6s; }
+  .open .letter { transform: translateY(-62%); }
+  .open .hint   { opacity: 0; animation: none; }
+  .playing .envelope { transform: translateY(46vh) scale(.82); opacity: 0; pointer-events: none; }
+
+  /* ---- the film ---- */
+  .player { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0; }
+  .playing .player { pointer-events: auto; opacity: 1; }
+  .frame { width: min(94vw, 88vh * 16 / 9); aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; transform-origin: 0 0;
+           box-shadow: 0 0 0 6px var(--paper), 0 0 0 7px var(--paper-deep), 0 30px 80px rgba(2, 6, 26, .7); position: relative; }
+  video { width: 100%; height: 100%; display: block; background: #000; }
+  .again { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(6, 12, 40, .55); opacity: 0; pointer-events: none; transition: opacity .8s; }
+  .ended .again { opacity: 1; pointer-events: auto; }
+  .again button { font-family: "Great Vibes", "Segoe Script", cursive; font-size: clamp(30px, 5vh, 54px); color: #fff6e0; background: none; border: 0; cursor: pointer;
+                  padding: .3em .9em; text-shadow: 0 0 18px rgba(255, 217, 138, .6), 0 2px 8px rgba(6, 14, 48, .9); }
+  .again button:hover, .again button:focus-visible { color: var(--gold); outline: none; }
+  @media (prefers-reduced-motion: reduce) { .envelope, .hint { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div class="ground"></div>
+
+<main class="stage" id="stage">
+  <button class="envelope" id="envelope" aria-label="Open the card">
+    <span class="back"></span>
+    <span class="letter" id="letter"><img src="poster.jpg" alt=""></span>
+    <svg class="pocket" viewBox="0 0 100 66" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="pl" x1="0" x2="1"><stop offset="0" stop-color="#efe2c6"/><stop offset="1" stop-color="#f8efdc"/></linearGradient>
+        <linearGradient id="pr" x1="1" x2="0"><stop offset="0" stop-color="#eadbbb"/><stop offset="1" stop-color="#f7edd8"/></linearGradient>
+        <linearGradient id="pb" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#f9f1df"/><stop offset="1" stop-color="#eee0c2"/></linearGradient>
+      </defs>
+      <path d="M0 1 Q0 0 1 0 L0 0 L50 37 L0 66 Z" fill="url(#pl)"/>
+      <path d="M100 0 L50 37 L100 66 Z" fill="url(#pr)"/>
+      <path d="M0 66 L50 33 L100 66 Z" fill="url(#pb)" stroke="#d9c7a0" stroke-width=".25"/>
+    </svg>
+    <span class="flap">
+      <svg viewBox="0 0 100 38.3" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
+        <defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3e7cd"/><stop offset="1" stop-color="#fbf4e4"/></linearGradient></defs>
+        <path d="M0 0 L100 0 L53 36.6 Q50 38.8 47 36.6 Z" fill="url(#fl)" stroke="#d9c7a0" stroke-width=".3"/>
+      </svg>
+    </span>
+    <svg class="seal" viewBox="0 0 100 100" aria-hidden="true">
+      <defs><radialGradient id="wx" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#e2545c"/><stop offset=".45" stop-color="#b4212b"/><stop offset="1" stop-color="#7d1019"/></radialGradient></defs>
+      <path d="M50 4 C63 2 72 9 82 14 C93 20 98 33 96 46 C99 60 92 74 81 84 C71 95 58 99 46 96 C32 97 19 90 11 78 C2 68 1 54 5 42 C6 28 14 15 27 9 C34 5 42 3 50 4 Z" fill="url(#wx)"/>
+      <path d="M50 76 C30 62 22 50 24 40 C26 30 38 27 50 39 C62 27 74 30 76 40 C78 50 70 62 50 76 Z" fill="#8e1620" stroke="#d8434c" stroke-width="1.6" opacity=".95"/>
+      <path d="M30 20 C38 13 50 11 60 13" fill="none" stroke="#f08a90" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+    </svg>
+  </button>
+  <div class="hint" id="hint">Open me</div>
+</main>
+
+<div class="player" id="player">
+  <div class="frame" id="frame">
+    <video id="film" src="card.mp4" poster="poster.jpg" preload="auto" playsinline></video>
+    <div class="again"><button id="again" type="button">Watch it again</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const body = document.body, envelope = document.getElementById('envelope'), letter = document.getElementById('letter');
+  const frame = document.getElementById('frame'), film = document.getElementById('film'), again = document.getElementById('again');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let opened = false;
+
+  function open() {
+    if (opened) return; opened = true; body.classList.add('open');
+    const start = film.play(); if (start) start.then(() => { film.pause(); film.currentTime = 0; }).catch(() => {});   // unlock sound inside the click
+    setTimeout(show, calm ? 300 : 1750);
+  }
+  function show() {
+    // the letter that rose out of the envelope grows into the film: start the film's frame exactly over the letter
+    const a = letter.getBoundingClientRect(); body.classList.add('playing'); const b = frame.getBoundingClientRect();
+    const from = `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`;
+    const grow = frame.animate([{ transform: from, opacity: .0 }, { opacity: 1, offset: .25 }, { transform: 'none', opacity: 1 }],
+                               { duration: calm ? 1 : 1100, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    grow.onfinish = () => { film.controls = true; film.currentTime = 0; film.play().catch(() => {}); };
+  }
+  envelope.addEventListener('click', open);
+  film.addEventListener('ended', () => { film.controls = false; body.classList.add('ended'); });
+  again.addEventListener('click', () => { body.classList.remove('ended'); film.currentTime = 0; film.controls = true; film.play(); });
+
+  // ---- snow: three depths, slow sway; near flakes are larger, faster and softer ----
+  const c = document.getElementById('snow'), g = c.getContext('2d'); let W, H, flakes = [];
+  function size() {
+    const r = Math.min(devicePixelRatio || 1, 2); W = c.width = innerWidth * r; H = c.height = innerHeight * r;
+    flakes = Array.from({ length: Math.round(innerWidth * innerHeight / 9000) }, () => {
+      const d = Math.random(); return { x: Math.random() * W, y: Math.random() * H, d, s: (1 + d * d * 3.2) * r, v: (18 + d * 60) * r, p: Math.random() * 6.28, w: 20 + Math.random() * 40 };
+    });
+  }
+  let last = performance.now();
+  function fall(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; g.clearRect(0, 0, W, H);
+    for (const f of flakes) {
+      f.y += f.v * dt; f.p += dt * .8; if (f.y > H + 8) { f.y = -8; f.x = Math.random() * W; }
+      g.globalAlpha = .35 + .6 * f.d; g.fillStyle = '#fff'; g.beginPath(); g.arc(f.x + Math.sin(f.p) * f.w * f.d, f.y, f.s, 0, 6.283); g.fill();
+    }
+    if (!calm) requestAnimationFrame(fall);
+  }
+  addEventListener('resize', size); size(); requestAnimationFrame(fall);
+})();
+</script>
+</body>
+</html>
